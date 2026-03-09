@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gemini 品牌提及與搜尋追蹤工具</title>
+  <style>
+    :root {
+      --primary: #4a90e2;
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --text: #333333;
+      --border: #e1e4e8;
+      --success: #28a745;
+      --danger: #dc3545;
+      --radius: 12px;
+      --shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+
+    body {
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem;
+      line-height: 1.6;
+      text-autospace: normal;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      
+      h1 {
+        font-size: clamp(1.5rem, 5vw, 2.5rem);
+        margin: 0 0 0.5rem 0;
+        font-weight: 700;
+        color: #2c3e50;
+      }
+      
+      p {
+        color: #666;
+        margin: 0;
+      }
+    }
+
+    main {
+      max-width: 1200px; /* Increased width for extra column */
+      margin: 0 auto;
+      display: grid;
+      gap: 2rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+
+      &.config-panel {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+      }
+
+      h2 {
+        font-size: 1.25rem;
+        margin-top: 0;
+        margin-bottom: 1rem;
+        border-bottom: 2px solid var(--bg);
+        padding-bottom: 0.5rem;
+      }
+    }
+
+    .form-group {
+      margin-bottom: 1rem;
+
+      label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+        font-size: 0.9rem;
+      }
+
+      input, select, textarea {
+        width: 100%;
+        padding: 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 1rem;
+        transition: border-color 0.2s;
+
+        &:focus {
+          outline: none;
+          border-color: var(--primary);
+        }
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 80px;
+      }
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 1rem;
+    }
+
+    .btn {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 500;
+      transition: opacity 0.2s;
+      flex: 1;
+
+      &:hover {
+        opacity: 0.9;
+      }
+
+      &:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+        opacity: 0.7;
+      }
+
+      &.secondary {
+        background: #6c757d;
+        margin-top: 1rem;
+        width: 100%;
+      }
+
+      &.danger {
+        background: var(--danger);
+      }
+    }
+
+    .status-bar {
+      margin-top: 1rem;
+      padding: 1rem;
+      background: #e9ecef;
+      border-radius: 6px;
+      font-family: monospace;
+      white-space: pre-wrap;
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+    }
+
+    .progress-container {
+      width: 100%;
+      height: 12px;
+      background: #e9ecef;
+      border-radius: 6px;
+      margin-top: 1rem;
+      overflow: hidden;
+      display: flex;
+
+      .progress-bar {
+        height: 100%;
+        width: 0%;
+        transition: width 0.3s ease;
+        
+        &.success { background: var(--primary); }
+        &.failure { background: var(--danger); }
+      }
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-top: 1rem;
+
+      .stat-item {
+        background: #f1f3f5;
+        padding: 1rem;
+        border-radius: 8px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+
+        .value {
+          font-size: 1.5rem;
+          font-weight: 700;
+          color: var(--primary);
+          line-height: 1.2;
+        }
+
+        .sub-value {
+          font-size: 0.85rem;
+          margin-top: 4px;
+          font-weight: 500;
+          
+          .ok { color: var(--primary); margin-right: 4px; }
+          .fail { color: var(--danger); }
+        }
+
+        .label {
+          font-size: 0.85rem;
+          color: #666;
+          margin-top: 4px;
+        }
+      }
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      table-layout: fixed;
+
+      th, td {
+        padding: 0.75rem;
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+
+      th {
+        background: #f8f9fa;
+        font-weight: 600;
+      }
+
+      .tag {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        font-weight: 600;
+
+        &.yes { background: #d4edda; color: #155724; }
+        &.no { background: #f8d7da; color: #721c24; }
+        &.err { background: #f8d7da; color: #dc3545; }
+      }
+    }
+
+    .response-content {
+      max-height: 300px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-size: 0.85rem;
+      background: #fafafa;
+      padding: 0.5rem;
+      border-radius: 4px;
+      border: 1px solid #eee;
+    }
+
+    .source-list {
+      list-style: none; /* User requested UL, but removing bullets is usually cleaner in tables. Can remove this line if bullets needed */
+      margin: 0;
+      padding-left: 0; /* Align left */
+      font-size: 0.8rem;
+
+      li {
+        margin-bottom: 4px;
+      }
+
+      a {
+        display: block;
+        color: var(--primary);
+        text-decoration: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+    }
+
+    .history-upload-area {
+      border: 2px dashed var(--border);
+      padding: 2rem;
+      text-align: center;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+
+      &:hover {
+        border-color: var(--primary);
+      }
+    }
+
+    .history-chart {
+      margin-top: 2rem;
+      
+      .chart-row {
+        display: flex;
+        align-items: center;
+        margin-bottom: 0.5rem;
+        
+        .date-label { width: 120px; font-size: 0.9rem; }
+        .bar-container { flex: 1; height: 24px; background: #eee; border-radius: 4px; overflow: hidden; display: flex; }
+        .bar-val { height: 100%; display: flex; align-items: center; justify-content: center; color: white; font-size: 0.75rem; }
+        .bar-brand { background: var(--primary); }
+        .bar-search { background: var(--success); }
+      }
+    }
+    
+    .hidden { display: none; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "@google/generative-ai": "https://esm.run/@google/generative-ai"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <header>
+    <h1>Gemini 品牌提及與搜尋追蹤</h1>
+    <p>長期追蹤 AI 對特定品牌的認知與搜尋觸發率</p>
+  </header>
+
+  <main>
+    <section class="card config-panel">
+      <div>
+        <h2>1. 測試設定</h2>
+        <div class="form-group">
+          <label for="apiKey">Gemini API Key</label>
+          <input type="password" id="apiKey" placeholder="貼上您的 API Key">
+        </div>
+        <div class="form-group">
+          <label for="targetBrand">追蹤品牌名稱</label>
+          <input type="text" id="targetBrand" placeholder="例如：台積電 / Asus / 特定產品名" value="">
+        </div>
+        <div class="form-group">
+          <label for="prompt">測試問題 (Prompt)</label>
+          <textarea id="prompt" placeholder="輸入您想測試的問題">請推薦幾款適合程式設計的筆記型電腦。</textarea>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+          <div class="form-group">
+            <label for="runCount">測試次數</label>
+            <input type="number" id="runCount" value="10" min="1" max="100">
+          </div>
+          <div class="form-group">
+            <label for="delay">每次間隔 (秒)</label>
+            <input type="number" id="delay" value="10" min="2">
+          </div>
+        </div>
+        <div class="btn-group">
+          <button class="btn" id="startBtn">開始測試</button>
+          <button class="btn danger" id="stopBtn" disabled>停止</button>
+        </div>
+        <div style="margin-top: 0.5rem; font-size: 0.8rem; color: #666;">
+          模型：gemini-3-flash-preview
+        </div>
+      </div>
+
+      <div>
+        <h2>2. 即時進度</h2>
+        <div class="progress-container">
+          <div class="progress-bar success" id="progressSuccess"></div>
+          <div class="progress-bar failure" id="progressFailure"></div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="value" id="countDisplay">0/0</div>
+            <div class="sub-value" id="countDetail">
+              <span class="ok">✔ 0</span> | <span class="fail">✘ 0</span>
+            </div>
+            <div class="label">已完成</div>
+          </div>
+          <div class="stat-item">
+            <div class="value" id="searchRateDisplay">0%</div>
+            <div class="label">搜尋觸發率</div>
+          </div>
+          <div class="stat-item">
+            <div class="value" id="brandRateDisplay">0%</div>
+            <div class="label">品牌提及率</div>
+          </div>
+        </div>
+        <div class="status-bar" id="logBox">等待開始...</div>
+        <button class="btn secondary" id="downloadBtn" disabled>下載本次報告 (JSON)</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>本次測試詳細數據</h2>
+      <div style="overflow-x: auto;">
+        <table id="resultTable">
+          <thead>
+            <tr>
+              <th style="width: 50px">#</th>
+              <th style="width: 60px">搜尋</th>
+              <th style="width: 60px">品牌</th>
+              <th style="width: 200px">參考來源</th>
+              <th>回應內容</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Rows will be injected here -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>歷史資料分析</h2>
+      <p>匯入過去下載的 JSON 檔案，比較趨勢變化。</p>
+      <input type="file" id="historyInput" multiple accept=".json" class="form-group">
+      
+      <div id="historyChart" class="history-chart">
+        <!-- Visualization will appear here -->
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { GoogleGenerativeAI } from "@google/generative-ai";
+
+    const els = {
+      apiKey: document.getElementById('apiKey'),
+      brand: document.getElementById('targetBrand'),
+      prompt: document.getElementById('prompt'),
+      delay: document.getElementById('delay'),
+      runCount: document.getElementById('runCount'),
+      startBtn: document.getElementById('startBtn'),
+      stopBtn: document.getElementById('stopBtn'),
+      downloadBtn: document.getElementById('downloadBtn'),
+      progressSuccess: document.getElementById('progressSuccess'),
+      progressFailure: document.getElementById('progressFailure'),
+      count: document.getElementById('countDisplay'),
+      countDetail: document.getElementById('countDetail'),
+      searchRate: document.getElementById('searchRateDisplay'),
+      brandRate: document.getElementById('brandRateDisplay'),
+      logs: document.getElementById('logBox'),
+      tableBody: document.querySelector('#resultTable tbody'),
+      historyInput: document.getElementById('historyInput'),
+      historyChart: document.getElementById('historyChart')
+    };
+
+    let currentData = { meta: {}, results: [] };
+    let isRunning = false;
+    let shouldStop = false;
+    let hasUnsavedData = false;
+
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    const log = (msg) => {
+      els.logs.innerText = msg + '\n' + els.logs.innerText;
+    };
+
+    const updateStats = (completed, total, success, failure, searchCount, brandCount) => {
+      const successPct = total > 0 ? (success / total) * 100 : 0;
+      const failurePct = total > 0 ? (failure / total) * 100 : 0;
+      els.progressSuccess.style.width = `${successPct}%`;
+      els.progressFailure.style.width = `${failurePct}%`;
+      
+      els.count.textContent = `${completed}/${total}`;
+      els.countDetail.innerHTML = `<span class="ok">✔ ${success}</span> | <span class="fail">✘ ${failure}</span>`;
+      
+      const denominator = success > 0 ? success : 1; 
+      els.searchRate.textContent = success === 0 ? '0%' : `${Math.round((searchCount / denominator) * 100)}%`;
+      els.brandRate.textContent = success === 0 ? '0%' : `${Math.round((brandCount / denominator) * 100)}%`;
+    };
+
+    const addRow = (idx, hasSearch, hasBrand, text, sources = [], isError = false) => {
+      const tr = document.createElement('tr');
+      
+      // Build Source List
+      let sourceHtml = '';
+      if (sources && sources.length > 0) {
+        sourceHtml = '<ul class="source-list">';
+        sources.forEach(s => {
+          if(s.uri) {
+            sourceHtml += `<li><a href="${s.uri}" target="_blank" title="${s.title || s.uri}">${s.title || s.uri}</a></li>`;
+          }
+        });
+        sourceHtml += '</ul>';
+      } else {
+        sourceHtml = '<span style="color:#999;font-size:0.8rem">-</span>';
+      }
+
+      if (isError) {
+        tr.style.backgroundColor = '#fff5f5';
+        tr.innerHTML = `
+          <td>${idx}</td>
+          <td colspan="3"><span class="tag err">失敗</span></td>
+          <td><div class="response-content" style="color:#dc3545">${text}</div></td>
+        `;
+      } else {
+        tr.innerHTML = `
+          <td>${idx}</td>
+          <td><span class="tag ${hasSearch ? 'yes' : 'no'}">${hasSearch ? '有' : '無'}</span></td>
+          <td><span class="tag ${hasBrand ? 'yes' : 'no'}">${hasBrand ? '有' : '無'}</span></td>
+          <td>${sourceHtml}</td>
+          <td><div class="response-content">${text}</div></td>
+        `;
+      }
+      els.tableBody.prepend(tr);
+    };
+
+    els.stopBtn.addEventListener('click', () => {
+      if (isRunning) {
+        shouldStop = true;
+        log("⚠️ 已觸發停止，將在本次請求完成後中斷...");
+        els.stopBtn.disabled = true; 
+      }
+    });
+
+    els.startBtn.addEventListener('click', async () => {
+      if (isRunning) return;
+
+      if (hasUnsavedData) {
+        const confirmNew = confirm("您尚未下載上一份報告，開始新的測試將會清除現有數據。確定要繼續嗎？");
+        if (!confirmNew) return;
+      }
+
+      const apiKey = els.apiKey.value.trim();
+      const brand = els.brand.value.trim();
+      const prompt = els.prompt.value.trim();
+      const delayTime = parseInt(els.delay.value) * 1000;
+      const totalRuns = parseInt(els.runCount.value);
+
+      if (!apiKey || !brand || !prompt) {
+        alert('請填寫所有必要欄位 (API Key, 品牌, 問題)');
+        return;
+      }
+
+      if (!totalRuns || totalRuns < 1) {
+        alert('請設定正確的測試次數');
+        return;
+      }
+
+      isRunning = true;
+      shouldStop = false;
+      hasUnsavedData = false; 
+      
+      els.startBtn.disabled = true;
+      els.stopBtn.disabled = false;
+      els.downloadBtn.disabled = true;
+      els.tableBody.innerHTML = ''; 
+      
+      currentData = {
+        meta: {
+          date: new Date().toISOString(),
+          brand: brand,
+          prompt: prompt,
+          total_runs: totalRuns,
+          model: "gemini-3-flash-preview"
+        },
+        results: []
+      };
+      
+      let searchCount = 0;
+      let brandCount = 0;
+      let successCount = 0;
+      let failureCount = 0;
+
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const model = genAI.getGenerativeModel({
+        model: "gemini-3-flash-preview", 
+        generationConfig: {
+          temperature: 1.0
+        },
+        systemInstruction: {
+          parts: [{ text: "請一律使用繁體中文 (zh-TW) 回答。" }]
+        },
+        tools: [{ googleSearch: {} }]
+      });
+
+      log(`開始測試，共 ${totalRuns} 次...`);
+      updateStats(0, totalRuns, 0, 0, 0, 0);
+
+      for (let i = 1; i <= totalRuns; i++) {
+        if (shouldStop) {
+          log(`🛑 測試已由使用者手動停止。`);
+          break;
+        }
+
+        try {
+          log(`正在執行第 ${i} 次...`);
+          
+          const result = await model.generateContent(prompt);
+          const response = await result.response;
+          const text = response.text();
+          
+          const groundMeta = response.candidates?.[0]?.groundingMetadata;
+          const hasSearch = !!(groundMeta && groundMeta.webSearchQueries);
+          const hasBrand = text.toLowerCase().includes(brand.toLowerCase());
+
+          // Capture Sources (Chunks)
+          const chunks = groundMeta?.groundingChunks || [];
+          const sources = chunks.map(c => ({
+            title: c.web?.title || '未命名網頁',
+            uri: c.web?.uri || ''
+          })).filter(s => s.uri !== ''); // Simple filter
+
+          successCount++;
+          if (hasSearch) searchCount++;
+          if (hasBrand) brandCount++;
+
+          const entry = {
+            iteration: i,
+            status: "success",
+            has_search: hasSearch,
+            has_brand: hasBrand,
+            response_text: text,
+            search_queries: hasSearch ? groundMeta.webSearchQueries : [],
+            sources: sources // Save sources to data
+          };
+          
+          currentData.results.push(entry);
+          addRow(i, hasSearch, hasBrand, text, sources);
+
+          if (i < totalRuns && !shouldStop) await sleep(delayTime);
+
+        } catch (err) {
+          log(`第 ${i} 次發生錯誤: ${err.message}`);
+          console.error(err);
+          failureCount++;
+          
+          currentData.results.push({ 
+            iteration: i, 
+            status: "error",
+            error: err.message 
+          });
+          
+          addRow(i, false, false, `Error: ${err.message}`, [], true);
+          
+          if (i < totalRuns && !shouldStop) await sleep(delayTime);
+        }
+
+        updateStats(i, totalRuns, successCount, failureCount, searchCount, brandCount);
+      }
+
+      log("測試結束！");
+      isRunning = false;
+      shouldStop = false;
+      hasUnsavedData = true; 
+      
+      els.startBtn.disabled = false;
+      els.stopBtn.disabled = true;
+      els.downloadBtn.disabled = false;
+
+      currentData.stats = {
+        total: totalRuns,
+        success_count: successCount,
+        failure_count: failureCount,
+        search_count: searchCount,
+        brand_count: brandCount,
+        search_rate: successCount > 0 ? (searchCount / successCount) : 0,
+        brand_rate: successCount > 0 ? (brandCount / successCount) : 0
+      };
+    });
+
+    els.downloadBtn.addEventListener('click', () => {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentData, null, 2));
+      const downloadAnchorNode = document.createElement('a');
+      const dateStr = new Date().toISOString().split('T')[0];
+      downloadAnchorNode.setAttribute("href", dataStr);
+      downloadAnchorNode.setAttribute("download", `gemini_report_${els.brand.value}_${dateStr}.json`);
+      document.body.appendChild(downloadAnchorNode);
+      downloadAnchorNode.click();
+      downloadAnchorNode.remove();
+      
+      hasUnsavedData = false; 
+    });
+
+    els.historyInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files);
+      const datasets = [];
+
+      for (const file of files) {
+        const text = await file.text();
+        try {
+          const json = JSON.parse(text);
+          datasets.push(json);
+        } catch (err) {
+          console.error("Invalid JSON:", file.name);
+        }
+      }
+
+      datasets.sort((a, b) => new Date(a.meta.date) - new Date(b.meta.date));
+
+      let html = '';
+      datasets.forEach(d => {
+        const date = d.meta.date.split('T')[0];
+        const brandPct = (d.stats.brand_rate * 100).toFixed(1);
+        const searchPct = (d.stats.search_rate * 100).toFixed(1);
+        
+        html += `
+          <div style="margin-bottom: 1.5rem;">
+            <div style="font-weight:bold; margin-bottom:0.25rem;">${date} (品牌: ${d.meta.brand})</div>
+            <div class="chart-row">
+              <div class="date-label">提及率 ${brandPct}%</div>
+              <div class="bar-container">
+                <div class="bar-val bar-brand" style="width: ${brandPct}%"></div>
+              </div>
+            </div>
+            <div class="chart-row">
+              <div class="date-label">搜尋率 ${searchPct}%</div>
+              <div class="bar-container">
+                <div class="bar-val bar-search" style="width: ${searchPct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      
+      if (datasets.length === 0) {
+        els.historyChart.innerHTML = '<p style="color:#666; text-align:center">無法讀取檔案或檔案格式錯誤</p>';
+      } else {
+        els.historyChart.innerHTML = html;
+      }
+    });
+  </script>
+</body>
+</html>
